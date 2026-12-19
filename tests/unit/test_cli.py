@@ -250,6 +250,29 @@ def test_open_names_a_missing_file(tmp_path: Path) -> None:
     )
 
 
+def test_open_rejects_a_directory_before_loading_the_teacher(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    directory = tmp_path / "data.csv"
+    directory.mkdir()
+    monkeypatch.setattr(sys, "argv", ["rowsetta", "open", str(directory), "--no-browser"])
+
+    def unexpected_teacher(*, offline: bool) -> None:
+        pytest.fail(f"The teacher was loaded for a directory with {offline=}")
+
+    monkeypatch.setattr(cli, "_teacher", unexpected_teacher)
+
+    with pytest.raises(SystemExit, match="1"):
+        cli.main()
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        f"error: `{directory}` is not a regular file.\n"
+        "Next: rowsetta open <path to a readable CSV>\n"
+    )
+
+
 def test_open_rejects_unknown_columns_with_a_runnable_selection(tmp_path: Path) -> None:
     (tmp_path / "data.csv").write_text("species,island\nAdelie,Dream\n")
 

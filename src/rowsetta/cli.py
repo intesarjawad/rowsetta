@@ -8,6 +8,7 @@ from argparse import ArgumentParser, ArgumentTypeError, Namespace
 from importlib.metadata import version
 from ipaddress import IPv4Address
 from pathlib import Path
+from stat import S_ISREG
 from typing import get_args
 from urllib.parse import urlencode
 
@@ -157,12 +158,15 @@ def _listen(args: Namespace) -> socket.socket:
 
 def _open(csv: LaunchCsv, security: SessionSecurity, *, offline: bool) -> FastAPI:
     try:
-        size = csv.path.stat().st_size
+        info = csv.path.stat()
     except OSError as error:
         raise _unreadable(csv.path, error) from error
+    if not S_ISREG(info.st_mode):
+        message = f"`{csv.path}` is not a regular file."
+        raise UserError(message, "rowsetta open <path to a readable CSV>")
     # Checked before reading, so an oversized file never enters memory.
-    if size > csv.max_bytes:
-        raise FileTooLargeError(size, csv.max_bytes, file_name=str(csv.path))
+    if info.st_size > csv.max_bytes:
+        raise FileTooLargeError(info.st_size, csv.max_bytes, file_name=str(csv.path))
     teacher = _teacher(offline=offline)
     try:
         return create_app(teacher=teacher, security=security, csv=csv)
